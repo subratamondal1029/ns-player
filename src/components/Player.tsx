@@ -100,7 +100,7 @@ export default function VideoPlayer({
     time: number;
     barWidth: number;
   } | null>(null);
-  const tooltipWidthRef = useRef<number>(48);
+  const [tooltipWidth, setTooltipWidth] = useState(48);
   const decodedPlaylist = useMemo(
     () => decodePlaylistName(playlistName),
     [playlistName],
@@ -564,15 +564,18 @@ export default function VideoPlayer({
                     <View
                       pointerEvents="none"
                       onLayout={(e) => {
-                        tooltipWidthRef.current = e.nativeEvent.layout.width;
+                        const nextWidth = e.nativeEvent.layout.width;
+                        setTooltipWidth((prev) =>
+                          prev === nextWidth ? prev : nextWidth,
+                        );
                       }}
                       className="absolute bottom-7 px-2 py-0.5 rounded bg-black/85 border border-white/15"
                       style={{
                         left: Math.max(
                           0,
                           Math.min(
-                            hoverPreview.x - tooltipWidthRef.current / 2,
-                            hoverPreview.barWidth - tooltipWidthRef.current,
+                            hoverPreview.x - tooltipWidth / 2,
+                            hoverPreview.barWidth - tooltipWidth,
                           ),
                         ),
                       }}
