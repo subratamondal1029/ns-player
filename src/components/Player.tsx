@@ -53,6 +53,19 @@ const cleanUri = (uri: string) => {
  * @param node - Parsed DOM node from `@native-html/render`.
  * @returns `true` to drop the node and its subtree.
  */
+/**
+ * Computes responsive subtitle typography matching the player's breakpoints.
+ *
+ * @param width - Current viewport width in logical pixels.
+ * @returns Font size and line height for subtitle text.
+ */
+const getSubtitleTextMetrics = (width: number) => {
+  if (width >= 1024) return { fontSize: 22, lineHeight: 28 };
+  if (width >= 768) return { fontSize: 18, lineHeight: 24 };
+  if (width >= 640) return { fontSize: 14, lineHeight: 20 };
+  return { fontSize: 12, lineHeight: 16 };
+};
+
 const ignoreDisallowedSubtitleNode = (node: { type?: string; name?: string }) =>
   node.type === "tag" &&
   !ALLOWED_SUBTITLE_TAGS.has((node.name ?? "").toLowerCase());
@@ -486,7 +499,10 @@ export default function VideoPlayer({
                 contentWidth={width - 52}
                 ignoreDomNode={ignoreDisallowedSubtitleNode}
                 tagsStyles={{
-                  body: styles.subtitleTag,
+                  body: {
+                    ...styles.subtitleTag,
+                    ...getSubtitleTextMetrics(width),
+                  },
                 }}
               />
             </View>
@@ -725,7 +741,6 @@ const styles = StyleSheet.create({
   video: { width: "100%", height: "100%" }, // expo-video blank screen issue
   subtitleTag: {
     color: "white",
-    fontSize: Platform.OS === "web" ? 24 : 16,
     fontWeight: "500",
     textAlign: "center",
     margin: 0,
