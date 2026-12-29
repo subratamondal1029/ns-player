@@ -1,3 +1,4 @@
+import { ALLOWED_SUBTITLE_TAGS } from "@/constants";
 import { useConfig } from "@/context/configContext";
 import { VideoPlayerProps } from "@/types/player.types";
 import formatTimestamp from "@/utils/formatTimestamp";
@@ -45,6 +46,16 @@ const cleanUri = (uri: string) => {
   if (Platform.OS !== "web" || !uri) return;
   URL.revokeObjectURL(uri);
 };
+
+/**
+ * Filters subtitle DOM nodes so only allowlisted formatting tags are rendered.
+ *
+ * @param node - Parsed DOM node from `@native-html/render`.
+ * @returns `true` to drop the node and its subtree.
+ */
+const ignoreDisallowedSubtitleNode = (node: { type?: string; name?: string }) =>
+  node.type === "tag" &&
+  !ALLOWED_SUBTITLE_TAGS.has((node.name ?? "").toLowerCase());
 
 export default function VideoPlayer({
   video,
@@ -473,6 +484,7 @@ export default function VideoPlayer({
               <RenderHtml
                 source={{ html: subtitle.trim() }}
                 contentWidth={width - 52}
+                ignoreDomNode={ignoreDisallowedSubtitleNode}
                 tagsStyles={{
                   body: styles.subtitleTag,
                 }}
