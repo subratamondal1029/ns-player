@@ -84,6 +84,12 @@ export default function VideoPlayer({
   const subtitleIntervalId = useRef<number | null>(null);
   const feedbackTimeout = useRef<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [hoverPreview, setHoverPreview] = useState<{
+    x: number;
+    time: number;
+    barWidth: number;
+  } | null>(null);
+  const tooltipWidthRef = useRef<number>(48);
   const decodedPlaylist = useMemo(
     () => decodePlaylistName(playlistName),
     [playlistName],
@@ -92,6 +98,29 @@ export default function VideoPlayer({
     () => (player.duration > 0 ? (timestamp / player.duration) * 100 : 0),
     [timestamp, player.duration],
   );
+
+  const handleProgressMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      if (Platform.OS !== "web" || !player.duration || player.duration <= 0) {
+        return;
+      }
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rawX = e.clientX - rect.left;
+      const clampedX = Math.max(0, Math.min(rawX, rect.width));
+      const ratio = clampedX / rect.width;
+      setHoverPreview({
+        x: clampedX,
+        time: ratio * player.duration,
+        barWidth: rect.width,
+      });
+    },
+    [player.duration],
+  );
+
+  const handleProgressMouseLeave = useCallback(() => {
+    setHoverPreview(null);
+  }, []);
 
   const { isPlaying } = useEvent(player, "playingChange", {
     isPlaying: player.playing,
@@ -510,26 +539,58 @@ export default function VideoPlayer({
                 <Text className="text-neutral-300 text-xs sm:text-sm font-medium min-w-[45px] text-right">
                   {formatTimestamp(timestamp)}
                 </Text>
-                <Slider
-                  style={{
-                    flex: 1,
-                    width: "100%",
-                    height: 24,
-                    cursor: "pointer",
-                  }}
-                  minimumValue={0}
-                  maximumValue={100}
-                  step={1}
-                  value={progress}
-                  onSlidingStart={onSlidingStart}
-                  onValueChange={onSeekChange}
-                  onSlidingComplete={onSeekComplete}
-                  tapToSeek
-                  minimumTrackTintColor="#3b82f6"
-                  maximumTrackTintColor="#d5dbe8"
-                  thumbTintColor="#60a5fa"
-                  thumbSize={12}
-                />
+                <View
+                  className="relative flex-1 justify-center"
+                  {...(Platform.OS === "web"
+                    ? ({
+                        onMouseMove: handleProgressMouseMove,
+                        onMouseLeave: handleProgressMouseLeave,
+                      } as object)
+                    : {})}
+                >
+                  {Platform.OS === "web" && hoverPreview !== null && !seeking.current && (
+                    <View
+                      pointerEvents="none"
+                      onLayout={(e) => {
+                        tooltipWidthRef.current = e.nativeEvent.layout.width;
+                      }}
+                      className="absolute bottom-7 px-2 py-0.5 rounded bg-black/85 border border-white/15"
+                      style={{
+                        left: Math.max(
+                          0,
+                          Math.min(
+                            hoverPreview.x - tooltipWidthRef.current / 2,
+                            hoverPreview.barWidth - tooltipWidthRef.current,
+                          ),
+                        ),
+                      }}
+                    >
+                      <Text className="text-neutral-100 text-xs font-medium">
+                        {formatTimestamp(hoverPreview.time)}
+                      </Text>
+                    </View>
+                  )}
+                  <Slider
+                    style={{
+                      flex: 1,
+                      width: "100%",
+                      height: 24,
+                      cursor: "pointer",
+                    }}
+                    minimumValue={0}
+                    maximumValue={100}
+                    step={1}
+                    value={progress}
+                    onSlidingStart={onSlidingStart}
+                    onValueChange={onSeekChange}
+                    onSlidingComplete={onSeekComplete}
+                    tapToSeek
+                    minimumTrackTintColor="#3b82f6"
+                    maximumTrackTintColor="#d5dbe8"
+                    thumbTintColor="#60a5fa"
+                    thumbSize={12}
+                  />
+                </View>
                 <Text className="text-neutral-300 text-xs sm:text-sm font-medium min-w-[45px]">
                   {formatTimestamp(player.duration || 0)}
                 </Text>
