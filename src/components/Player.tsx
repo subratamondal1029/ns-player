@@ -3,6 +3,7 @@ import { VideoPlayerProps } from "@/types/player.types";
 import formatTimestamp from "@/utils/formatTimestamp";
 import { decodePlaylistName } from "@/utils/playlistName";
 import { findSubtitle } from "@/utils/subtitleParser";
+import RenderHtml from "@native-html/render";
 import Slider from "@react-native-community/slider";
 import { useEvent, useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -33,6 +34,7 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Feedback from "./Feedback";
@@ -57,6 +59,7 @@ export default function VideoPlayer({
   const player = useVideoPlayer(video.uri);
 
   const { config, saveConfig } = useConfig();
+  const { width } = useWindowDimensions();
 
   const [showControls, setShowControls] = useState<boolean>(true);
   const [readyVideo, setReadyVideo] = useState<boolean>(false);
@@ -437,9 +440,15 @@ export default function VideoPlayer({
             pointerEvents="none"
             className="absolute bottom-6 sm:bottom-12 md:bottom-20 lg:bottom-24 w-full px-4 items-center justify-center z-25"
           >
-            <Text className="max-w-[85%] sm:max-w-xl md:max-w-2xl lg:max-w-3xl bg-black/80 text-white font-medium text-center text-xs sm:text-sm md:text-base lg:text-lg px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded leading-snug text-wrap">
-              {subtitle.trim()}
-            </Text>
+            <View className="max-w-[85%] sm:max-w-xl md:max-w-2xl lg:max-w-3xl bg-black/80 px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded">
+              <RenderHtml
+                source={{ html: subtitle.trim() }}
+                contentWidth={width - 52}
+                tagsStyles={{
+                  body: styles.subtitleTag,
+                }}
+              />
+            </View>
           </View>
         ) : null}
 
@@ -625,11 +634,6 @@ export default function VideoPlayer({
   );
 }
 
-// expo-video black screen issue in React Native Wind resolve
-const styles = StyleSheet.create({
-  video: { width: "100%", height: "100%" },
-});
-
 const SkipFeedback = ({ fwd, count }: { fwd: boolean; count: number }) => {
   return (
     <View className="flex-row justify-center items-center gap-1">
@@ -639,3 +643,15 @@ const SkipFeedback = ({ fwd, count }: { fwd: boolean; count: number }) => {
     </View>
   );
 };
+
+// Native css styles
+const styles = StyleSheet.create({
+  video: { width: "100%", height: "100%" }, // expo-video blank screen issue
+  subtitleTag: {
+    color: "white",
+    fontSize: Platform.OS === "web" ? 24 : 16,
+    fontWeight: "500",
+    textAlign: "center",
+    margin: 0,
+  }, // html render
+});
