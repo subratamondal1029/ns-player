@@ -32,7 +32,7 @@ const findSubtitle = (
   }
 
   if (cues.length === 0) return "";
-  return cues.join("\n");
+  return cues.join("<br>");
 };
 
 export { findSubtitle, subtitleParser };

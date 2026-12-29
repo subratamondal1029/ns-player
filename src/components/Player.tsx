@@ -1,8 +1,10 @@
+import { ALLOWED_SUBTITLE_TAGS } from "@/constants";
 import { useConfig } from "@/context/configContext";
 import { VideoPlayerProps } from "@/types/player.types";
 import formatTimestamp from "@/utils/formatTimestamp";
 import { decodePlaylistName } from "@/utils/playlistName";
 import { findSubtitle } from "@/utils/subtitleParser";
+import RenderHtml from "@native-html/render";
 import Slider from "@react-native-community/slider";
 import { useEvent, useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
@@ -33,6 +35,7 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Feedback from "./Feedback";
@@ -43,6 +46,29 @@ const cleanUri = (uri: string) => {
   if (Platform.OS !== "web" || !uri) return;
   URL.revokeObjectURL(uri);
 };
+
+/**
+ * Filters subtitle DOM nodes so only allowlisted formatting tags are rendered.
+ *
+ * @param node - Parsed DOM node from `@native-html/render`.
+ * @returns `true` to drop the node and its subtree.
+ */
+/**
+ * Computes responsive subtitle typography matching the player's breakpoints.
+ *
+ * @param width - Current viewport width in logical pixels.
+ * @returns Font size and line height for subtitle text.
+ */
+const getSubtitleTextMetrics = (width: number) => {
+  if (width >= 1024) return { fontSize: 22, lineHeight: 28 };
+  if (width >= 768) return { fontSize: 18, lineHeight: 24 };
+  if (width >= 640) return { fontSize: 14, lineHeight: 20 };
+  return { fontSize: 12, lineHeight: 16 };
+};
+
+const ignoreDisallowedSubtitleNode = (node: { type?: string; name?: string }) =>
+  node.type === "tag" &&
+  !ALLOWED_SUBTITLE_TAGS.has((node.name ?? "").toLowerCase());
 
 export default function VideoPlayer({
   video,
@@ -57,6 +83,7 @@ export default function VideoPlayer({
   const player = useVideoPlayer(video.uri);
 
   const { config, saveConfig } = useConfig();
+  const { width } = useWindowDimensions();
 
   const [showControls, setShowControls] = useState<boolean>(true);
   const [readyVideo, setReadyVideo] = useState<boolean>(false);
@@ -81,6 +108,12 @@ export default function VideoPlayer({
   const subtitleIntervalId = useRef<number | null>(null);
   const feedbackTimeout = useRef<number | null>(null);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [hoverPreview, setHoverPreview] = useState<{
+    x: number;
+    time: number;
+    barWidth: number;
+  } | null>(null);
+  const [tooltipWidth, setTooltipWidth] = useState(48);
   const decodedPlaylist = useMemo(
     () => decodePlaylistName(playlistName),
     [playlistName],
@@ -89,6 +122,29 @@ export default function VideoPlayer({
     () => (player.duration > 0 ? (timestamp / player.duration) * 100 : 0),
     [timestamp, player.duration],
   );
+
+  const handleProgressMouseMove = useCallback(
+    (e: React.MouseEvent<HTMLElement>) => {
+      if (Platform.OS !== "web" || !player.duration || player.duration <= 0) {
+        return;
+      }
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const rawX = e.clientX - rect.left;
+      const clampedX = Math.max(0, Math.min(rawX, rect.width));
+      const ratio = clampedX / rect.width;
+      setHoverPreview({
+        x: clampedX,
+        time: ratio * player.duration,
+        barWidth: rect.width,
+      });
+    },
+    [player.duration],
+  );
+
+  const handleProgressMouseLeave = useCallback(() => {
+    setHoverPreview(null);
+  }, []);
 
   const { isPlaying } = useEvent(player, "playingChange", {
     isPlaying: player.playing,
@@ -437,9 +493,19 @@ export default function VideoPlayer({
             pointerEvents="none"
             className="absolute bottom-6 sm:bottom-12 md:bottom-20 lg:bottom-24 w-full px-4 items-center justify-center z-25"
           >
-            <Text className="max-w-[85%] sm:max-w-xl md:max-w-2xl lg:max-w-3xl bg-black/80 text-white font-medium text-center text-xs sm:text-sm md:text-base lg:text-lg px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded leading-snug text-wrap">
-              {subtitle.trim()}
-            </Text>
+            <View className="max-w-[85%] sm:max-w-xl md:max-w-2xl lg:max-w-3xl bg-black/80 px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded">
+              <RenderHtml
+                source={{ html: subtitle.trim() }}
+                contentWidth={width - 52}
+                ignoreDomNode={ignoreDisallowedSubtitleNode}
+                tagsStyles={{
+                  body: {
+                    ...styles.subtitleTag,
+                    ...getSubtitleTextMetrics(width),
+                  },
+                }}
+              />
+            </View>
           </View>
         ) : null}
 
@@ -501,26 +567,61 @@ export default function VideoPlayer({
                 <Text className="text-neutral-300 text-xs sm:text-sm font-medium min-w-[45px] text-right">
                   {formatTimestamp(timestamp)}
                 </Text>
-                <Slider
-                  style={{
-                    flex: 1,
-                    width: "100%",
-                    height: 24,
-                    cursor: "pointer",
-                  }}
-                  minimumValue={0}
-                  maximumValue={100}
-                  step={1}
-                  value={progress}
-                  onSlidingStart={onSlidingStart}
-                  onValueChange={onSeekChange}
-                  onSlidingComplete={onSeekComplete}
-                  tapToSeek
-                  minimumTrackTintColor="#3b82f6"
-                  maximumTrackTintColor="#d5dbe8"
-                  thumbTintColor="#60a5fa"
-                  thumbSize={12}
-                />
+                <View
+                  className="relative flex-1 justify-center"
+                  {...(Platform.OS === "web"
+                    ? ({
+                        onMouseMove: handleProgressMouseMove,
+                        onMouseLeave: handleProgressMouseLeave,
+                      } as object)
+                    : {})}
+                >
+                  {Platform.OS === "web" && hoverPreview !== null && !seeking.current && (
+                    <View
+                      pointerEvents="none"
+                      onLayout={(e) => {
+                        const nextWidth = e.nativeEvent.layout.width;
+                        setTooltipWidth((prev) =>
+                          prev === nextWidth ? prev : nextWidth,
+                        );
+                      }}
+                      className="absolute bottom-7 px-2 py-0.5 rounded bg-black/85 border border-white/15"
+                      style={{
+                        left: Math.max(
+                          0,
+                          Math.min(
+                            hoverPreview.x - tooltipWidth / 2,
+                            hoverPreview.barWidth - tooltipWidth,
+                          ),
+                        ),
+                      }}
+                    >
+                      <Text className="text-neutral-100 text-xs font-medium">
+                        {formatTimestamp(hoverPreview.time)}
+                      </Text>
+                    </View>
+                  )}
+                  <Slider
+                    style={{
+                      flex: 1,
+                      width: "100%",
+                      height: 24,
+                      cursor: "pointer",
+                    }}
+                    minimumValue={0}
+                    maximumValue={100}
+                    step={1}
+                    value={progress}
+                    onSlidingStart={onSlidingStart}
+                    onValueChange={onSeekChange}
+                    onSlidingComplete={onSeekComplete}
+                    tapToSeek
+                    minimumTrackTintColor="#3b82f6"
+                    maximumTrackTintColor="#d5dbe8"
+                    thumbTintColor="#60a5fa"
+                    thumbSize={12}
+                  />
+                </View>
                 <Text className="text-neutral-300 text-xs sm:text-sm font-medium min-w-[45px]">
                   {formatTimestamp(player.duration || 0)}
                 </Text>
@@ -625,11 +726,6 @@ export default function VideoPlayer({
   );
 }
 
-// expo-video black screen issue in React Native Wind resolve
-const styles = StyleSheet.create({
-  video: { width: "100%", height: "100%" },
-});
-
 const SkipFeedback = ({ fwd, count }: { fwd: boolean; count: number }) => {
   return (
     <View className="flex-row justify-center items-center gap-1">
@@ -639,3 +735,14 @@ const SkipFeedback = ({ fwd, count }: { fwd: boolean; count: number }) => {
     </View>
   );
 };
+
+// Native css styles
+const styles = StyleSheet.create({
+  video: { width: "100%", height: "100%" }, // expo-video blank screen issue
+  subtitleTag: {
+    color: "white",
+    fontWeight: "500",
+    textAlign: "center",
+    margin: 0,
+  }, // html render
+});

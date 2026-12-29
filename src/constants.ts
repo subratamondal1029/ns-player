@@ -17,3 +17,22 @@ export const ASYNC_STORAGE_DIR_KEY = "@ns-player/dir_main";
 export const ASYNC_STORAGE_TIMESTAMP_KEY = "@ns-player/timestamp";
 export const ASYNC_STORAGE_TIMESTAMP_BAK_KEY = "@ns-player/timestamp_bak";
 export const ASYNC_STORAGE_CONFIG_KEY = "@ns-player/config";
+
+// subtitles
+/** DOM tags allowed during subtitle HTML rendering; all others are dropped. */
+export const ALLOWED_SUBTITLE_TAGS = new Set([
+  "body",
+  "p",
+  "br",
+  "i",
+  "b",
+  "u",
+  "s",
+  "em",
+  "strong",
+  "font",
+  "span",
+  "ruby",
+  "rt",
+  "rp",
+]);
