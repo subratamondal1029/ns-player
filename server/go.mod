@@ -6,6 +6,7 @@ require (
 	github.com/go-playground/validator/v10 v10.30.5
 	github.com/gosimple/slug v1.15.0
 	github.com/joho/godotenv v1.5.1
+	github.com/mileusna/useragent v1.3.5
 	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 )
 
