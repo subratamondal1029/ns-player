@@ -2,7 +2,7 @@
   "expo": {
     "name": "NS Player",
     "slug": "ns-player",
-    "version": "2.1.0",
+    "version": "2.2.0-beta.1",
     "orientation": "portrait",
     "icon": "./assets/ios/AppIcon~ios-marketing.png",
     "scheme": "nsplayer",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.subratamondal.nsplayer",
-      "versionCode": 10,
+      "versionCode": 11,
       "userInterfaceStyle": "dark",
       "adaptiveIcon": {
         "backgroundColor": "#0a0a0a",
